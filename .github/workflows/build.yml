@@ -1,1 +1,41 @@
+name: Build APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip Source
+        run: |
+          unzip -o "OMRBSK_v3.0_Source (1).zip" -d source
+          ls -R source | head -n 100
+
+      - name: Find Project Folder
+        run: |
+          GRADLEW=$(find source -name gradlew -type f | head -n 1)
+          echo "Gradlew found: $GRADLEW"
+          if [ -z "$GRADLEW" ]; then echo "ERROR: gradlew malyu nahi, aa Android project nathi"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname $GRADLEW)" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build Debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OMRBSK-APK
+          path: "**/*.apk"
