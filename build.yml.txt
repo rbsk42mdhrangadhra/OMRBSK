@@ -1,0 +1,81 @@
+name: Build OMRBSK APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Latest Source ZIP
+        run: |
+          ZIP="OMRBSK_v3.7.2_Settings_Office_Recovery_GitHub_Source.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: Latest source ZIP not found!"
+            ls -la
+            exit 1
+          fi
+          rm -rf source
+          mkdir -p source
+          unzip -q "$ZIP" -d source
+          if [ ! -f source/gradlew ] && [ -d source/* ]; then
+            INNER_DIR=$(find source -maxdepth 2 -name "gradlew" -exec dirname {} \; | head -n 1)
+            if [ -n "$INNER_DIR" ]; then
+              mv "$INNER_DIR"/* source/
+            fi
+          fi
+          test -f source/gradlew
+          test -f source/app/build.gradle
+          echo "Latest source extracted successfully"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK Path Set Karo
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "Using SDK_DIR=$SDK_DIR"
+          echo "sdk.dir=$SDK_DIR" > source/local.properties
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Verify App Version
+        run: |
+          grep -n "versionCode\|versionName" source/app/build.gradle || true
+
+      - name: Build Latest APK
+        run: |
+          cd source
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          test -s source/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh source/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Latest APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OMRBSK-v3.7.2-APK
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
