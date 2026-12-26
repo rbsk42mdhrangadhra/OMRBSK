@@ -1,41 +1,69 @@
-name: Build APK
+name: Build OMRBSK APK
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - name: Unzip Source
+      - name: Check Latest Source ZIP
         run: |
-          unzip -o "OMRBSK_v3.0_Source (1).zip" -d source
-          ls -R source | head -n 100
+          ZIP="OMRBSK_v3.7.2_Settings_Office_Recovery_GitHub_Source.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: Latest source ZIP not found!"
+            exit 1
+          fi
+          mkdir source
+          unzip -q "$ZIP" -d source
 
-      - name: Find Project Folder
-        run: |
-          GRADLEW=$(find source -name gradlew -type f | head -n 1)
-          echo "Gradlew found: $GRADLEW"
-          if [ -z "$GRADLEW" ]; then echo "ERROR: gradlew malyu nahi, aa Android project nathi"; exit 1; fi
-          echo "PROJECT_DIR=$(dirname $GRADLEW)" >> $GITHUB_ENV
+          test -f source/gradlew
+          test -f source/app/build.gradle
 
-      - uses: actions/setup-java@v4
+          echo "Latest source extracted successfully"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
-      - name: Build Debug APK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify App Version
         run: |
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          grep -n "versionCode\|versionName" source/app/build.gradle
 
-      - name: Upload APK
+      - name: Build Latest APK
+        run: |
+          cd source
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          test -s source/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh source/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Latest APK
         uses: actions/upload-artifact@v4
         with:
-          name: OMRBSK-APK
-          path: "**/*.apk"
+          name: OMRBSK-v3.7.2-APK
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+          
