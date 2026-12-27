@@ -8,74 +8,63 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: omrbsk-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check Latest Source ZIP
+      - name: Extract v3.8.3 Source ZIP
         run: |
-          ZIP="OMRBSK_v3.7.2_Settings_Office_Recovery_GitHub_Source.zip"
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Latest source ZIP not found!"
-            ls -la
-            exit 1
-          fi
+          ZIP="OMRBSK_GitHub_Ready_v3.8.3_FIXED.zip"
+          test -s "$ZIP" || { echo "ERROR: $ZIP not found in repository root"; ls -lah; exit 1; }
           rm -rf source
-          mkdir -p source
+          mkdir source
           unzip -q "$ZIP" -d source
-          if [ ! -f source/gradlew ] && [ -d source/* ]; then
-            INNER_DIR=$(find source -maxdepth 2 -name "gradlew" -exec dirname {} \; | head -n 1)
-            if [ -n "$INNER_DIR" ]; then
-              mv "$INNER_DIR"/* source/
-            fi
-          fi
           test -f source/gradlew
           test -f source/app/build.gradle
-          echo "Latest source extracted successfully"
+          echo "Source ZIP extracted and Android project verified."
 
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: 'gradle'
 
-      - name: Setup Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Android SDK Path Set Karo
-        run: |
-          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "Using SDK_DIR=$SDK_DIR"
-          echo "sdk.dir=$SDK_DIR" > source/local.properties
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          fi
+      - name: Accept Android SDK Licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
-      - name: Verify App Version
+      - name: Verify Source and App Version
         run: |
-          grep -n "versionCode\|versionName" source/app/build.gradle || true
+          grep -n 'versionCode\|versionName' source/app/build.gradle
+          chmod +x source/gradlew
 
       - name: Build Latest APK
-        run: |
-          cd source
-          chmod +x gradlew
-          ./gradlew --no-daemon clean assembleDebug --stacktrace
+        working-directory: source
+        run: ./gradlew --no-daemon clean assembleDebug --stacktrace
 
       - name: Verify APK
         run: |
-          test -s source/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh source/app/build/outputs/apk/debug/app-debug.apk
+          APK="source/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
 
       - name: Upload Latest APK
         uses: actions/upload-artifact@v4
         with:
-          name: OMRBSK-v3.7.2-APK
+          name: OMRBSK-v3.8.3-debug-${{ github.run_number }}
           path: source/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
