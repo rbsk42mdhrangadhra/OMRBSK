@@ -23,9 +23,8 @@ jobs:
 
       - name: Extract v3.8.3 Source ZIP
         run: |
-          ZIP="OMRBSK_GitHub_Ready_v3.8.3_FIXED.zip"
-
-          test -s "$ZIP" || {
+          ZIP="OMRBSK_GitHub_Ready_v3.8.3_FIXED-v2.zip"
+            test -s "$ZIP" || {
             echo "ERROR: Source ZIP not found"
             ls -lah
             exit 1
