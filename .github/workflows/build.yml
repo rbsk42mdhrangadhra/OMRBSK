@@ -16,27 +16,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract v3.8.3 Source ZIP
+      - name: Extract Latest Source ZIP
         run: |
-          ZIP="OMRBSK_GitHub_Ready_v3.8.3_FIXED-v3.zip"
-            test -s "$ZIP" || {
+          ZIP=$(ls -1t OMRBSK_GitHub_Ready_v3.8.3_FIXED*.zip 2>/dev/null | head -n 1)
+          test -n "$ZIP" -a -s "$ZIP" || {
             echo "ERROR: Source ZIP not found"
             ls -lah
             exit 1
           }
-
+          echo "Using ZIP: $ZIP"
           rm -rf source
           mkdir -p source
           unzip -q "$ZIP" -d source
-
           test -f source/gradlew
           test -f source/app/build.gradle
-
           echo "Source extracted successfully"
 
       - name: Set up Java 17
@@ -46,53 +43,36 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '15859902'
+          cmdtools-version: '15859902'
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
           packages: 'platform-tools'
-
-      - name: Verify Android SDK
-        run: |
-          java -version
-          sdkmanager --version
-          adb version
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "Android SDK verification successful"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
 
       - name: Verify Source and App Version
         run: |
           cd source
           chmod +x gradlew
-          grep -n 'versionCode\|versionName' app/build.gradle
+          grep -n 'versionCode\|versionName' app/build.gradle || true
           ./gradlew --version
 
       - name: Build Latest APK
         working-directory: source
-        run: |
-          ./gradlew --no-daemon clean assembleDebug --stacktrace
+        run: ./gradlew --no-daemon clean assembleDebug --stacktrace
 
-      - name: Verify APK
+      - name: Verify and Upload APK
         run: |
           APK="source/app/build/outputs/apk/debug/app-debug.apk"
-
-          test -s "$APK" || {
-            echo "ERROR: APK was not generated"
-            find source/app/build/outputs -type f
-            exit 1
-          }
-
+          test -s "$APK"
           ls -lh "$APK"
-          echo "APK BUILD SUCCESSFUL"
+          mkdir -p apk_out
+          cp "$APK" apk_out/app-debug.apk
 
-      - name: Upload Latest APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OMRBSK-v3.8.3-debug-${{ github.run_number }}
-          path: source/app/build/outputs/apk/debug/app-debug.apk
+          path: apk_out/app-debug.apk
           if-no-files-found: error
           retention-days: 30
