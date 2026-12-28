@@ -22,7 +22,7 @@ jobs:
 
       - name: Extract Latest Source ZIP
         run: |
-          ZIP=$(ls -1t OMRBSK_GitHub_Ready_v3.8.3_FIXED*.zip 2>/dev/null | head -n 1)
+          ZIP=$(ls -1t OMRBSK*.zip omrbsk*.zip 2>/dev/null | head -n 1)
           test -n "$ZIP" -a -s "$ZIP" || {
             echo "ERROR: Source ZIP not found"
             ls -lah
