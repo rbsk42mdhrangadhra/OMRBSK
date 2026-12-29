@@ -22,23 +22,16 @@ jobs:
 
       - name: Extract Latest Source ZIP
         run: |
-          if [ -f gradlew ] && [ -f app/build.gradle ]; then
-            echo "Using direct repo source"
-            rm -rf source
-            mkdir -p source
-            cp -a app build.gradle gradle gradle.properties gradlew gradlew.bat settings.gradle source/ 2>/dev/null || true
-          else
-            ZIP=$(ls -1t OMRBSK*.zip omrbsk*.zip 2>/dev/null | head -n 1)
-            test -n "$ZIP" -a -s "$ZIP" || {
-              echo "ERROR: Source ZIP not found"
-              ls -lah
-              exit 1
-            }
-            echo "Using ZIP: $ZIP"
-            rm -rf source
-            mkdir -p source
-            unzip -q "$ZIP" -d source
-          fi
+          ZIP=$(ls -1t OMRBSK*.zip omrbsk*.zip 2>/dev/null | head -n 1)
+          test -n "$ZIP" -a -s "$ZIP" || {
+            echo "ERROR: Source ZIP not found"
+            ls -lah
+            exit 1
+          }
+          echo "Using ZIP: $ZIP"
+          rm -rf source
+          mkdir -p source
+          unzip -q "$ZIP" -d source
           test -f source/gradlew
           test -f source/app/build.gradle
           chmod +x source/gradlew
@@ -52,7 +45,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdtools-version: '15859902'
+          cmdline-tools-version: '15859902'
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
           packages: 'platform-tools'
