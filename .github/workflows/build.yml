@@ -1,4 +1,5 @@
-name: Build OMRBSK APK
+
+name: Build OM RBSK APK
 
 on:
   workflow_dispatch:
@@ -16,65 +17,51 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract Latest Source ZIP
+      - name: Verify Android Project Root
         run: |
-          ZIP=$(ls -1t OMRBSK*.zip omrbsk*.zip 2>/dev/null | head -n 1)
-          test -n "$ZIP" -a -s "$ZIP" || {
-            echo "ERROR: Source ZIP not found"
-            ls -lah
-            exit 1
-          }
-          echo "Using ZIP: $ZIP"
-          rm -rf source
-          mkdir -p source
-          unzip -q "$ZIP" -d source
-          test -f source/gradlew
-          test -f source/app/build.gradle
-          chmod +x source/gradlew
+          test -f settings.gradle
+          test -f build.gradle
+          test -f app/build.gradle
+          test -f gradlew
+          chmod +x gradlew
+          echo "Android project root verified."
+          grep -nE 'versionCode|versionName' app/build.gradle
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '15859902'
           accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
           packages: 'platform-tools'
 
-      - name: Verify Source and App Version
+      - name: Build Debug APK
         run: |
-          cd source
-          chmod +x gradlew
-          grep -n 'versionCode\|versionName' app/build.gradle || true
-          ./gradlew --version
-
-      - name: Build Latest APK
-        working-directory: source
-        run: |
-          chmod +x gradlew
           ./gradlew --no-daemon clean assembleDebug --stacktrace
 
-      - name: Verify and Upload APK
+      - name: Verify APK and Calculate SHA-256
         run: |
-          APK="source/app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
-          mkdir -p apk_out
-          cp "$APK" apk_out/app-debug.apk
+          sha256sum "$APK" | tee app-debug.apk.sha256
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OMRBSK-debug-${{ github.run_number }}
-          path: apk_out/app-debug.apk
+          name: OMRBSK-v3.8.3-debug-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 30
